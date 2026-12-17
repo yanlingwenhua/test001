@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ZIP 资料查阅与命名审核eeeeee</title>
+  <title>ZIP 资料查阅与命名审核</title>
   <style>
     :root {
       --blue: #176bb4;
@@ -34,6 +34,14 @@
       border-left: 1px solid #ffffff55;
       padding-left: 18px;
     }
+    .status-bar {
+      margin-left: auto;
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      opacity: .9;
+    }
+    .status-bar span { white-space: nowrap; }
     .toolbar {
       display: flex;
       gap: 10px;
@@ -135,6 +143,13 @@
     .audit-item:last-child { border-bottom: 0; }
     .audit-item b { display: block; color: #b42318; margin-bottom: 2px; }
     .audit-empty { padding: 10px 12px; color: #718293; font-size: 12px; }
+    .audit-section { padding: 10px 12px; border-top: 1px solid var(--line); }
+    .audit-section h3 { margin: 0 0 8px; font-size: 13px; color: #0d4a7c; }
+    .audit-row { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; }
+    .audit-row .status { font-weight: 600; }
+    .audit-row .ok { color: #14723c; }
+    .audit-row .warn { color: #b45309; }
+    .audit-row .err { color: #b42318; }
 
     .tree { user-select: none; }
     .tree-row {
@@ -154,6 +169,15 @@
     .tree-row.active { background: #e6f1f9; color: #0d4a7c; font-weight: 600; }
     .tree-row .arrow { width: 10px; color: #8a9aab; }
     .tree-row .folder { color: #176bb4; }
+    .tree-row .count {
+      margin-left: auto;
+      font-size: 11px;
+      color: #8a9aab;
+      background: #f1f7fb;
+      padding: 1px 6px;
+      border-radius: 10px;
+    }
+    .tree-row.active .count { background: #d0e4f3; color: #0d4a7c; }
 
     .main { overflow: auto; padding: 20px 24px; }
     .main.empty {
@@ -167,6 +191,15 @@
     .main.empty i { font-style: normal; font-size: 56px; }
     .crumb { color: #526575; font-size: 13px; margin-bottom: 14px; }
     .crumb span { margin: 0 6px; color: #a0aeb8; }
+    .folder-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .folder-header .crumb { margin-bottom: 0; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(var(--card-min), 1fr));
@@ -227,6 +260,22 @@
     }
     .card.review-ok { border: 2px solid #35a768; }
     .card.review-bad { border: 2px solid #df4b4b; }
+    .card.km-modified { border: 2px solid #f59e0b; }
+    .card.km-modified .thumb::after {
+      content: '已修正公里数';
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      background: #f59e0b;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 4px;
+      z-index: 2;
+    }
+    .card.km-modified .name { color: #b45309; }
+    .thumb { position: relative; }
 
     .modal {
       display: none;
@@ -262,11 +311,57 @@
       z-index: 5;
       padding: 0;
     }
-    #fullImage {
+    .img-wrap {
       display: none;
+      flex: 1 1 auto;
+      overflow: hidden;
+      position: relative;
+      background: #0b1622;
+      cursor: grab;
+      width: calc(94vw - 280px);
       max-width: calc(94vw - 280px);
+      height: 92vh;
       max-height: 92vh;
+      align-items: center;
+      justify-content: center;
+    }
+    .img-wrap.grabbing { cursor: grabbing; }
+    #fullImage {
+      max-width: 100%;
+      max-height: 100%;
       object-fit: contain;
+      transition: transform .1s ease-out;
+      user-select: none;
+      transform-origin: center center;
+      -webkit-user-drag: none;
+    }
+    .zoom-controls {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      display: flex;
+      gap: 6px;
+      z-index: 5;
+    }
+    .zoom-controls button {
+      background: #163d5fcc;
+      color: #fff;
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      font-size: 18px;
+      padding: 0;
+    }
+    .zoom-info {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      background: #163d5fcc;
+      color: #fff;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      z-index: 5;
     }
     .preview-text {
       display: none;
@@ -356,6 +451,7 @@
       <button id="exportBtn" disabled>导出修正后 ZIP</button>
       <button id="changelogBtn" title="查看版本号和更新日志">更新日志</button>
       <label class="pick">选择或拖入 ZIP<input id="zipInput" type="file" accept=".zip,application/zip" hidden></label>
+      <div class="status-bar" id="statusBar"></div>
     </div>
   </header>
 
@@ -383,7 +479,15 @@
   <div class="modal" id="preview">
     <div class="viewer">
       <button class="close" title="关闭">×</button>
-      <img id="fullImage" alt="图片预览">
+      <div class="img-wrap" id="imgWrap">
+        <img id="fullImage" alt="图片预览">
+        <div class="zoom-info" id="zoomInfo">100%</div>
+        <div class="zoom-controls">
+          <button id="zoomOut" title="缩小">−</button>
+          <button id="zoomReset" title="重置">⟲</button>
+          <button id="zoomIn" title="放大">+</button>
+        </div>
+      </div>
       <pre id="previewText" class="preview-text"></pre>
       <div class="preview-actions" id="previewActions"></div>
     </div>
@@ -393,8 +497,20 @@
     <div class="changelog-box">
       <button class="close" title="关闭">×</button>
       <h2>更新日志</h2>
-      <div class="version"><span class="ver-label">当前版本</span><span class="ver-num">V0.2.0</span></div>
+      <div class="version"><span class="ver-label">当前版本</span><span class="ver-num">V0.3.1</span></div>
       <ul>
+        <li>
+          <div class="log-head"><b>V0.3.1</b><span class="log-time">2026-09-03</span></div>
+          <div class="log-body">删除照片撤销恢复后保持原位置；文件夹内增加按名称升序/降序排序。</div>
+        </li>
+        <li>
+          <div class="log-head"><b>V0.3.0</b><span class="log-time">2026-09-03</span></div>
+          <div class="log-body">扩展审核规则覆盖三类照片；增强图片预览（缩放、拖动、滚轮）；导出前显示变更摘要；文件夹树与状态栏增加统计信息。</div>
+        </li>
+        <li>
+          <div class="log-head"><b>V0.2.1</b><span class="log-time">2026-09-03</span></div>
+          <div class="log-body">修正过公里数的照片增加橙色显著标记；文件夹界面显示当前文件数量。</div>
+        </li>
         <li>
           <div class="log-head"><b>V0.2.0</b><span class="log-time">2026-09-03</span></div>
           <div class="log-body">增加修正公里数、删除照片、撤销/恢复、撤销全部修改、导出修正后 ZIP 功能。</div>
@@ -438,9 +554,18 @@
   let currentFile = null;
   let currentZipFileName = '';
 
+  // 图片预览缩放/拖动状态
+  let zoomState = { scale: 1, panX: 0, panY: 0, dragging: false, lastX: 0, lastY: 0 };
+
+  // 当前文件夹排序方式
+  let folderSort = 'name-asc';
+
   // 操作历史：undoStack 记录已执行操作，redoStack 记录已撤销操作
   let undoStack = [];
   let redoStack = [];
+
+  // 记录被修正过公里数的照片（原始名 -> 新名集合，用于撤销/重做/撤销全部后仍能追踪）
+  let modifiedKmNames = new Set();
 
   const imageExt = /\.(jpe?g|png|gif|webp|bmp|svg)$/i;
   const textExt = /\.txt$/i;
@@ -460,6 +585,30 @@
 
   function cloneEntries(arr) {
     return arr.map(e => ({ ...e }));
+  }
+
+  function getOriginalName(name) {
+    // 通过操作历史找到某个当前名字最初对应的原始名
+    let current = name;
+    for (let i = undoStack.length - 1; i >= 0; i--) {
+      const op = undoStack[i];
+      if (op.type === 'rename' && op.newName === current) current = op.oldName;
+      else if (op.type === 'batchRename') {
+        for (const o of op.ops) if (o.newName === current) current = o.oldName;
+      }
+    }
+    return current;
+  }
+
+  function updateModifiedKmTracking() {
+    // 重建 modifiedKmNames：遍历所有 undo 中的 rename/batchRename，
+    // 若原始名与当前名不同且该文件是公里标照片，则认为被修正过。
+    modifiedKmNames.clear();
+    for (const e of entries) {
+      if (!isKilometerPhoto(e.name)) continue;
+      const orig = getOriginalName(e.name);
+      if (orig !== e.name) modifiedKmNames.add(e.name);
+    }
   }
 
   async function parseZip(file) {
@@ -519,10 +668,11 @@
     });
     const add = (o, path, d) => Object.keys(o).sort().forEach(k => {
       let full = path ? path + '/' + k : k;
+      const directCount = entries.filter(e => parent(e.name) === full && !e.isDir).length;
       let row = document.createElement('div');
       row.className = 'tree-row' + (selected === full ? ' active' : '');
       row.style.paddingLeft = (7 + d * 16) + 'px';
-      row.innerHTML = '<span class="arrow">›</span><span class="folder">●</span><span>' + esc(k) + '</span>';
+      row.innerHTML = '<span class="arrow">›</span><span class="folder">●</span><span>' + esc(k) + '</span><span class="count">' + directCount + '</span>';
       row.onclick = () => { selected = full; buildTree(); render(); };
       host.append(row);
       add(o[k], full, d + 1);
@@ -535,16 +685,68 @@
     add(tree, '', 0);
   }
 
-  function audit() {
-    const checks = entries.filter(e => imageExt.test(e.name) && e.name.includes('公里标'));
-    const bad = checks.filter(e => !/^.+?—\d+\.\d{3}$/u.test(base(e.name).replace(/\.[^.]+$/, '')));
+  async function audit() {
     const box = $('#audit');
-    let html = '<h2>公里标照片命名审核</h2>';
+    const badNames = [];
+    const checks = entries.filter(e => imageExt.test(e.name) && e.name.includes('公里标'));
+    for (const e of checks) {
+      if (!/^.+?—\d+\.\d{3}$/u.test(base(e.name).replace(/\.[^.]+$/, ''))) {
+        badNames.push(e);
+      }
+    }
+
+    // 完整性审核
+    const qizhi = getFolderEntries('起止公里标照片');
+    const start = qizhi.find(e => base(e.name).startsWith('起始点-'));
+    const end = qizhi.find(e => base(e.name).startsWith('终止点-'));
+    const allKm = getFolderEntries('所有公里标照片').sort(sortByNameNatural);
+    const work = getFolderEntries('工作照片');
+
+    const txt = findTxtEntry();
+    let txtIssues = [];
+    let txtKmList = [];
+    let txtStart = '', txtEnd = '';
+    let txtQizhiCount = 0, txtAllKmCount = 0, txtWorkCount = 0;
+    if (txt) {
+      try {
+        const text = await txtData();
+        const kmLine = text.match(/公里标[：:]\s*(.+?)\s*至\s*(.+?)(?:\n|$)/);
+        if (kmLine) { txtStart = kmLine[1].trim(); txtEnd = kmLine[2].trim(); }
+        const mAll = text.match(/所有公里标照片(\d+)张[（(](.*?)[)）]/);
+        if (mAll) { txtAllKmCount = parseInt(mAll[1]); txtKmList = mAll[2].split('、').map(s => s.trim()).filter(Boolean); }
+        const mQizhi = text.match(/起止公里标照片(\d+)张/);
+        if (mQizhi) txtQizhiCount = parseInt(mQizhi[1]);
+        const mWork = text.match(/工作照片(\d+)张/);
+        if (mWork) txtWorkCount = parseInt(mWork[1]);
+      } catch {}
+    }
+
+    if (qizhi.length !== 2) txtIssues.push('起止公里标照片应为 2 张，实际 ' + qizhi.length + ' 张');
+    else { if (!start) txtIssues.push('缺少“起始点-”照片'); if (!end) txtIssues.push('缺少“终止点-”照片'); }
+    if (txtQizhiCount && qizhi.length !== txtQizhiCount) txtIssues.push('起止公里标照片数量与 txt 不一致（txt ' + txtQizhiCount + '，实际 ' + qizhi.length + '）');
+    if (allKm.length !== txtAllKmCount) txtIssues.push('所有公里标照片数量与 txt 不一致（txt ' + txtAllKmCount + '，实际 ' + allKm.length + '）');
+    const actualKmList = allKm.map(e => getKilometerSuffix(e.name));
+    const missingInFiles = txtKmList.filter(k => !actualKmList.includes(k));
+    const missingInTxt = actualKmList.filter(k => !txtKmList.includes(k));
+    if (missingInFiles.length) txtIssues.push('txt 列出但文件缺失：' + missingInFiles.join('、'));
+    if (missingInTxt.length) txtIssues.push('文件存在但 txt 未列出：' + missingInTxt.join('、'));
+    if (txtWorkCount && work.length !== txtWorkCount) txtIssues.push('工作照片数量与 txt 不一致（txt ' + txtWorkCount + '，实际 ' + work.length + '）');
+
+    let html = '<h2>审核结果</h2>';
     html += '<div class="audit-summary">规则：<b>线路名称—公里标</b><br>示例：京哈线—123.456</div>';
-    html += '<div class="audit-counts"><span class="tag pass">正确 ' + (checks.length - bad.length) + ' 张</span>';
-    html += '<span class="tag fail">需修改 ' + bad.length + ' 张</span></div>';
-    html += bad.length ? '<div class="audit-list">' + bad.map(e => '<div class="audit-item"><b>命名不符合规则</b>' + esc(e.name) + '</div>').join('') + '</div>'
-                       : '<div class="audit-empty">未发现命名不符合规则的公里标照片。</div>';
+    html += '<div class="audit-counts"><span class="tag pass">正确 ' + (checks.length - badNames.length) + ' 张</span>';
+    html += '<span class="tag fail">需修改 ' + badNames.length + ' 张</span></div>';
+    html += badNames.length ? '<div class="audit-list">' + badNames.map(e => '<div class="audit-item"><b>命名不符合规则</b>' + esc(e.name) + '</div>').join('') + '</div>'
+                            : '<div class="audit-empty">未发现命名不符合规则的公里标照片。</div>';
+
+    html += '<div class="audit-section"><h3>完整性审核</h3>';
+    html += '<div class="audit-row"><span>起止公里标照片</span><span class="status ' + (qizhi.length === 2 && start && end ? 'ok' : 'err') + '">' + (qizhi.length === 2 && start && end ? '正常（2张）' : '异常（' + qizhi.length + '张）') + '</span></div>';
+    html += '<div class="audit-row"><span>所有公里标照片</span><span class="status ' + (allKm.length === txtAllKmCount && !missingInFiles.length && !missingInTxt.length ? 'ok' : 'err') + '">' + allKm.length + ' 张' + (txtAllKmCount ? ' / txt ' + txtAllKmCount + ' 张' : '') + '</span></div>';
+    html += '<div class="audit-row"><span>工作照片</span><span class="status ' + (txtWorkCount && work.length === txtWorkCount ? 'ok' : (txtWorkCount ? 'err' : 'warn')) + '">' + work.length + ' 张' + (txtWorkCount ? ' / txt ' + txtWorkCount + ' 张' : '') + '</span></div>';
+    if (txtIssues.length) {
+      html += '<div class="audit-list" style="margin-top:8px">' + txtIssues.map(s => '<div class="audit-item"><b>不一致</b>' + esc(s) + '</div>').join('') + '</div>';
+    }
+    html += '</div>';
     box.innerHTML = html;
   }
 
@@ -564,17 +766,26 @@
     const list = entries.filter(e => parent(e.name) === selected);
     const crumb = selected ? selected.split('/').map(esc).join('<span>›</span>') : '全部文件';
     content.className = '';
-    content.innerHTML = '<div class="crumb">' + crumb + '</div><div class="grid" id="grid"></div>';
+    const currentFolderName = selected.split('/').filter(Boolean).pop() || '';
+    const canDelete = isPhotoDeletableFolder(currentFolderName) && folderPhotoCount(currentFolderName) > 3;
+    const fileCount = list.filter(e => !e.isDir).length;
+
+    // 按当前排序方式排序
+    if (folderSort === 'name-asc') list.sort((a, b) => base(a.name).localeCompare(base(b.name), undefined, { numeric: true, sensitivity: 'base' }));
+    else if (folderSort === 'name-desc') list.sort((a, b) => base(b.name).localeCompare(base(a.name), undefined, { numeric: true, sensitivity: 'base' }));
+
+    content.innerHTML = '<div class="folder-header"><div class="crumb">' + crumb + '</div><select id="folderSort" title="排序方式"><option value="name-asc" ' + (folderSort === 'name-asc' ? 'selected' : '') + '>名称升序</option><option value="name-desc" ' + (folderSort === 'name-desc' ? 'selected' : '') + '>名称降序</option></select></div>'
+                      + '<div class="crumb" style="margin-top:-8px;font-size:12px;color:#718293">当前文件夹文件数：' + fileCount + ' 个</div>'
+                      + '<div class="grid" id="grid"></div>';
     const grid = $('#grid');
     if (!list.length) { grid.innerHTML = '<div style="color:#718293">此文件夹没有直接文件。</div>'; return; }
 
-    const currentFolderName = selected.split('/').filter(Boolean).pop() || '';
-    const canDelete = isPhotoDeletableFolder(currentFolderName) && folderPhotoCount(currentFolderName) > 3;
+    $('#folderSort').onchange = e => { folderSort = e.target.value; render(); };
 
     for (const e of list) {
       if (e.isDir) continue;
       const card = document.createElement('article');
-      card.className = 'card';
+      card.className = 'card' + (modifiedKmNames.has(e.name) ? ' km-modified' : '');
       card.dataset.name = e.name;
       let visual = textExt.test(e.name) ? '<div class="file-icon">📝</div>' : '<div class="file-icon">📄</div>';
       if (imageExt.test(e.name)) {
@@ -632,10 +843,16 @@
     try {
       const d = await data(e);
       currentFile = e;
+      $('#imgWrap').style.display = 'none';
       $('#fullImage').style.display = 'none';
       $('#previewText').style.display = 'none';
       if (imageExt.test(e.name)) {
-        $('#fullImage').src = URL.createObjectURL(new Blob([d]));
+        resetZoom();
+        const img = $('#fullImage');
+        img.draggable = false;
+        img.ondragstart = e => e.preventDefault();
+        img.src = URL.createObjectURL(new Blob([d]));
+        $('#imgWrap').style.display = 'flex';
         $('#fullImage').style.display = 'block';
       } else {
         $('#previewText').textContent = (d[0] === 255 && d[1] === 254 ? new TextDecoder('utf-16le') : d[0] === 254 && d[1] === 255 ? new TextDecoder('utf-16be') : decUtf).decode(d);
@@ -658,7 +875,55 @@
     $('#fullImage').removeAttribute('src');
     $('#previewText').textContent = '';
     $('#previewActions').innerHTML = '';
+    resetZoom();
     currentFile = null;
+  }
+
+  function resetZoom() {
+    zoomState = { scale: 1, panX: 0, panY: 0, dragging: false, lastX: 0, lastY: 0 };
+    applyZoom();
+  }
+
+  function applyZoom() {
+    const img = $('#fullImage');
+    const wrap = $('#imgWrap');
+    if (!img || !wrap) return;
+    img.style.transform = 'translate(' + zoomState.panX + 'px, ' + zoomState.panY + 'px) scale(' + zoomState.scale + ')';
+    $('#zoomInfo').textContent = Math.round(zoomState.scale * 100) + '%';
+  }
+
+  function zoomIn() {
+    zoomState.scale = Math.min(zoomState.scale * 1.25, 10);
+    applyZoom();
+  }
+
+  function zoomOut() {
+    zoomState.scale = Math.max(zoomState.scale / 1.25, 0.2);
+    applyZoom();
+  }
+
+  function startPan(e) {
+    if (zoomState.scale <= 1) return;
+    zoomState.dragging = true;
+    zoomState.lastX = e.clientX;
+    zoomState.lastY = e.clientY;
+    $('#imgWrap').classList.add('grabbing');
+  }
+
+  function doPan(e) {
+    if (!zoomState.dragging) return;
+    const dx = e.clientX - zoomState.lastX;
+    const dy = e.clientY - zoomState.lastY;
+    zoomState.panX += dx;
+    zoomState.panY += dy;
+    zoomState.lastX = e.clientX;
+    zoomState.lastY = e.clientY;
+    applyZoom();
+  }
+
+  function endPan() {
+    zoomState.dragging = false;
+    $('#imgWrap').classList.remove('grabbing');
   }
 
   function openFixKm(e) {
@@ -702,7 +967,13 @@
     };
     $('#inputOk').onclick = ok;
     $('#inputCancel').onclick = cancel;
-    inp.onkeydown = ev => { if (ev.key === 'Enter') ok(); if (ev.key === 'Escape') cancel(); };
+    inp.onkeydown = ev => {
+      if (ev.key === 'Enter') ok();
+      if (ev.key === 'Escape') cancel();
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+        ev.stopPropagation();
+      }
+    };
   }
 
   function applyRename(oldName, newName) {
@@ -711,6 +982,7 @@
     undoStack.push({ type: 'rename', oldName, newName });
     redoStack = [];
     entry.name = newName;
+    updateModifiedKmTracking();
     updateHistoryButtons();
   }
 
@@ -727,14 +999,17 @@
     if (ops.length) {
       undoStack.push({ type: 'batchRename', ops });
       redoStack = [];
+      updateModifiedKmTracking();
       updateHistoryButtons();
     }
   }
 
   function deletePhoto(e) {
     if (!confirm('确定删除照片：' + base(e.name) + '？')) return;
-    undoStack.push({ type: 'delete', entry: { ...e } });
+    const idx = entries.findIndex(x => x.name === e.name);
+    undoStack.push({ type: 'delete', entry: { ...e }, index: idx });
     redoStack = [];
+    modifiedKmNames.delete(e.name);
     entries = entries.filter(x => x.name !== e.name);
     updateHistoryButtons();
     render();
@@ -752,9 +1027,11 @@
         if (entry) entry.name = o.oldName;
       }
     } else if (op.type === 'delete') {
-      entries.push(op.entry);
+      const idx = (typeof op.index === 'number' && op.index >= 0 && op.index <= entries.length) ? op.index : entries.length;
+      entries.splice(idx, 0, op.entry);
     }
     redoStack.push(op);
+    updateModifiedKmTracking();
     updateHistoryButtons();
     render();
   }
@@ -774,6 +1051,7 @@
       entries = entries.filter(e => e.name !== op.entry.name);
     }
     undoStack.push(op);
+    updateModifiedKmTracking();
     updateHistoryButtons();
     render();
   }
@@ -784,6 +1062,7 @@
     entries = cloneEntries(originalEntries);
     undoStack = [];
     redoStack = [];
+    modifiedKmNames.clear();
     prepareFolders();
     updateHistoryButtons();
     render();
@@ -794,6 +1073,18 @@
     $('#redoBtn').disabled = !redoStack.length;
     $('#resetBtn').disabled = !undoStack.length && !redoStack.length;
     $('#exportBtn').disabled = !currentZipFileName;
+    updateStatusBar();
+  }
+
+  function updateStatusBar() {
+    const bar = $('#statusBar');
+    if (!entries.length) { bar.innerHTML = ''; return; }
+    const photoCount = entries.filter(e => imageExt.test(e.name)).length;
+    const modifiedCount = modifiedKmNames.size;
+    const issueCount = document.querySelectorAll('.audit-item').length;
+    bar.innerHTML = '<span>总文件 ' + entries.length + '</span><span>照片 ' + photoCount + '</span>' +
+                    (modifiedCount ? '<span>已修正 ' + modifiedCount + '</span>' : '') +
+                    (issueCount ? '<span style="color:#fde8e8">问题 ' + issueCount + '</span>' : '');
   }
 
   async function loadZip(f) {
@@ -809,10 +1100,12 @@
       currentZipFileName = f.name;
       undoStack = [];
       redoStack = [];
+      modifiedKmNames.clear();
       $('#zipName').textContent = f.name;
       $('#zipStats').textContent = entries.length + ' 个文件 · ' + fmtSize(f.size);
+      updateStatusBar();
       updateHistoryButtons();
-      audit();
+      await audit();
       buildTree();
       render();
     } catch (e) { alert('无法打开该 ZIP：' + e.message); }
@@ -846,10 +1139,11 @@
     return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
   }
 
-  async function renumberWorkPhotosIfNeeded() {
+  async function buildWorkRenameMap(sourceEntries) {
+    // 为导出准备：生成工作照片序号重排映射，不修改 sourceEntries
     const lineName = await detectLineName();
-    if (!lineName) return;
-    const work = entries.filter(e => {
+    if (!lineName) return {};
+    const work = sourceEntries.filter(e => {
       const parts = e.name.split('/').filter(Boolean);
       return parts.length >= 2 && parts[parts.length - 2] === '工作照片' && imageExt.test(e.name);
     }).sort(sortByNameNatural);
@@ -860,7 +1154,7 @@
       const newName = (dir ? dir + '/' : '') + lineName + '-工作照片-' + String(i + 1).padStart(2, '0') + ext;
       if (e.name !== newName) renameMap[e.name] = newName;
     });
-    applyBatchRename(renameMap);
+    return renameMap;
   }
 
   async function detectLineName() {
@@ -880,20 +1174,21 @@
 
   async function exportZip() {
     if (!currentZipFileName) return;
-
-    // 导出前重排工作照片序号
-    renumberWorkPhotosIfNeeded();
-
+    try {
     const startEntry = getFolderEntries('起止公里标照片').find(e => base(e.name).startsWith('起始点-'));
     const endEntry = getFolderEntries('起止公里标照片').find(e => base(e.name).startsWith('终止点-'));
     const allKmEntries = getFolderEntries('所有公里标照片').sort(sortByNameNatural);
-    const workEntries = getFolderEntries('工作照片');
+      const workEntries = getFolderEntries('工作照片').sort(sortByNameNatural);
 
     const startSuffix = startEntry ? getKilometerSuffix(startEntry.name) : '';
     const endSuffix = endEntry ? getKilometerSuffix(endEntry.name) : '';
     const startKm = parseKm(startSuffix);
     const endKm = parseKm(endSuffix);
     const distance = (startKm !== null && endKm !== null) ? (endKm - startKm).toFixed(3) : '';
+
+    const kmList = allKmEntries.map(e => getKilometerSuffix(e.name));
+    const kmPart = kmList.length ? '（' + kmList.join('、') + '）' : '';
+    const qizhiCount = getFolderEntries('起止公里标照片').length;
 
     const txtEntry = findTxtEntry();
     if (txtEntry) {
@@ -905,23 +1200,48 @@
         text = text.replace(/公里数[：:]\s*[\d.]+/, '公里数：' + distance);
         text = text.replace(/合计公里数[：:]\s*[\d.]+/, '合计公里数：' + distance);
       }
-      const kmList = allKmEntries.map(e => getKilometerSuffix(e.name));
-      const kmPart = kmList.length ? '（' + kmList.join('、') + '）' : '';
-      const qizhiCount = getFolderEntries('起止公里标照片').length;
       text = text.replace(/照片[：:]\s*起止公里标照片\d+张、所有公里标照片\d+张[（(].*?[)）]、工作照片\d+张/,
             '照片：起止公里标照片' + qizhiCount + '张、所有公里标照片' + allKmEntries.length + '张' + kmPart + '、工作照片' + workEntries.length + '张');
+
       txtEntry.bytes = new TextEncoder().encode(text);
       txtEntry.size = txtEntry.bytes.length;
       txtEntry.compressedSize = txtEntry.bytes.length;
       txtEntry.method = 0;
     }
 
-    const blob = await buildZipBlob();
+    // 构建导出用的 entries 副本，临时重排工作照片序号，不影响当前界面状态
+    let exportEntries = entries.map(e => ({ ...e }));
+    const workRenameMap = await buildWorkRenameMap(exportEntries);
+    if (Object.keys(workRenameMap).length) {
+      exportEntries = exportEntries.map(e => {
+        if (workRenameMap[e.name]) {
+          const copy = { ...e };
+          copy.name = workRenameMap[e.name];
+          return copy;
+        }
+        return e;
+      });
+    }
+
+    // 变更摘要
+    const summary = [];
+    if (startSuffix && endSuffix) summary.push('公里标：' + startSuffix + ' 至 ' + endSuffix);
+    if (distance) { summary.push('公里数：' + distance); summary.push('合计公里数：' + distance); }
+    summary.push('照片：起止公里标照片' + qizhiCount + '张、所有公里标照片' + allKmEntries.length + '张' + kmPart + '、工作照片' + workEntries.length + '张');
+    if (Object.keys(workRenameMap).length) summary.push('工作照片序号将重排为 01~' + String(workEntries.length).padStart(2, '0'));
+
+    if (!confirm('确认导出修正后的 ZIP？\n\n以下 TXT 内容将更新为：\n' + summary.join('\n'))) return;
+
+    const blob = await buildZipBlob(exportEntries);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = currentZipFileName;
     a.click();
     URL.revokeObjectURL(a.href);
+    } catch (err) {
+      alert('导出失败：' + err.message + '\n' + (err.stack || ''));
+      console.error(err);
+    }
   }
 
   function crc32(buf) {
@@ -936,14 +1256,14 @@
     return (c ^ 0xffffffff) >>> 0;
   }
 
-  async function buildZipBlob() {
+  async function buildZipBlob(sourceEntries) {
     // ZIP 生成：store only，文件名使用 UTF-8 并设置标志位
     const encoder = new TextEncoder();
     const utf8Flag = 0x800;
     let localData = [];
     let centralDir = [];
     let offset = 0;
-    for (const e of entries) {
+    for (const e of sourceEntries) {
       const nameBytes = encoder.encode(e.name);
       const fileData = await getEntryData(e);
       const crc = crc32(fileData);
@@ -993,8 +1313,8 @@
     ev.setUint32(0, 0x06054b50, true);
     ev.setUint16(4, 0, true);
     ev.setUint16(6, 0, true);
-    ev.setUint16(8, entries.length, true);
-    ev.setUint16(10, entries.length, true);
+    ev.setUint16(8, sourceEntries.length, true);
+    ev.setUint16(10, sourceEntries.length, true);
     ev.setUint32(12, cdSize, true);
     ev.setUint32(16, cdOffset, true);
     ev.setUint16(20, 0, true);
@@ -1005,6 +1325,21 @@
   $('#zipInput').onchange = e => loadZip(e.target.files[0]);
   $('#preview .close').onclick = closePreview;
   $('#preview').onclick = e => { if (e.target === $('#preview')) closePreview(); };
+  $('#zoomIn').onclick = e => { e.stopPropagation(); zoomIn(); };
+  $('#zoomOut').onclick = e => { e.stopPropagation(); zoomOut(); };
+  $('#zoomReset').onclick = e => { e.stopPropagation(); resetZoom(); };
+  $('#imgWrap').onmousedown = e => {
+    if (e.button !== 0) return;
+    if (e.target === $('#fullImage')) { e.preventDefault(); startPan(e); }
+  };
+  $('#imgWrap').onmousemove = doPan;
+  $('#imgWrap').onmouseup = endPan;
+  $('#imgWrap').onmouseleave = endPan;
+  $('#imgWrap').ondragstart = e => e.preventDefault();
+  $('#imgWrap').onwheel = e => {
+    e.preventDefault();
+    if (e.deltaY < 0) zoomIn(); else zoomOut();
+  };
   $('#changelogBtn').onclick = openChangelog;
   $('#changelog .close').onclick = closeChangelog;
   $('#changelog').onclick = e => { if (e.target === $('#changelog')) closeChangelog(); };
@@ -1039,6 +1374,16 @@
     $('#dropLayer').classList.remove('show');
     if (e.dataTransfer.files.length !== 1) { alert('请一次拖入一个 ZIP 压缩包。'); return; }
     loadZip(e.dataTransfer.files[0]);
+  });
+
+  // 预览窗口内拖动/拖放事件不触发全局拖放导入
+  const viewerEl = $('#preview .viewer');
+  ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(t => {
+    viewerEl.addEventListener(t, e => { e.stopPropagation(); e.preventDefault(); });
+  });
+  const imgWrapEl = $('#imgWrap');
+  ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(t => {
+    imgWrapEl.addEventListener(t, e => { e.stopPropagation(); e.preventDefault(); });
   });
 })();
 </script>
