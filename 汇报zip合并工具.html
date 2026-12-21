@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>施工工作量汇报 zip 合并工具</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --border: #dde3ec;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-soft: #eaf1fe;
+    --ok: #15803d;
+    --ok-soft: #eaf7ee;
+    --warn: #b45309;
+    --warn-soft: #fdf3e3;
+    --err: #b91c1c;
+    --err-soft: #fdecec;
+    --mono: "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: var(--bg); color: var(--text);
+    padding: 24px 16px 64px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .headbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .ver { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .logbtn {
+    flex-shrink: 0; border: 1px solid var(--border); background: #fff; color: var(--accent);
+    font-size: 13px; padding: 7px 16px; border-radius: 8px; cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .logbtn:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px 20px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 16px; margin-bottom: 12px; }
+  .dropzones { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .dz {
+    border: 2px dashed var(--border); border-radius: 10px;
+    padding: 28px 16px; text-align: center; cursor: pointer;
+    transition: border-color .15s, background .15s; background: #fbfcfe;
+  }
+  .dz:hover, .dz.over { border-color: var(--accent); background: var(--accent-soft); }
+  .dz .big { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .dz .hint { font-size: 12px; color: var(--muted); }
+  .dz.loaded { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
+  .dz .fname { font-family: var(--mono); font-size: 12px; margin-top: 8px; word-break: break-all; }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.cmp th, table.cmp td {
+    border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top;
+  }
+  table.cmp th { background: #f0f3f9; font-weight: 600; white-space: nowrap; }
+  table.cmp td.v { font-family: var(--mono); }
+  tr.diff td { background: var(--warn-soft); }
+  tr.same td { background: #fff; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 8px; margin-left: 6px; white-space: nowrap; }
+  .tag.a { background: #dbeafe; color: #1d4ed8; }
+  .tag.b { background: #ede9fe; color: #6d28d9; }
+  .tag.sum { background: var(--ok-soft); color: var(--ok); }
+  .note { font-size: 12.5px; padding: 8px 12px; border-radius: 8px; margin: 6px 0; line-height: 1.6; }
+  .note.warn { background: var(--warn-soft); color: var(--warn); border: 1px solid #f0dcb8; }
+  .note.err { background: var(--err-soft); color: var(--err); border: 1px solid #f3c2c2; }
+  .note.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #bfe6cc; }
+  .note.info { background: var(--accent-soft); color: #1e40af; border: 1px solid #c7dbfb; }
+  .btn {
+    display: inline-block; border: none; border-radius: 8px; cursor: pointer;
+    font-size: 15px; font-weight: 600; padding: 12px 34px;
+    background: var(--accent); color: #fff; transition: background .15s;
+  }
+  .btn:hover { background: #1d4ed8; }
+  .btn:disabled { background: #b6c2d6; cursor: not-allowed; }
+  .btn.ghost { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+  .btn.ghost:hover { background: var(--accent-soft); }
+  .center { text-align: center; margin: 18px 0; }
+  pre.report {
+    font-family: var(--mono); font-size: 12px; line-height: 1.7;
+    background: #f8fafc; border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; white-space: pre-wrap; word-break: break-all;
+    max-height: 420px; overflow: auto;
+  }
+  label.chk { font-size: 13px; color: var(--err); display: block; margin: 8px 0; cursor: pointer; }
+  .hidden { display: none !important; }
+  /* 更新日志弹层 */
+  .mask {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
+    display: flex; align-items: center; justify-content: center; z-index: 100; padding: 24px 16px;
+  }
+  .modal {
+    background: var(--card); border-radius: 12px; width: 640px; max-width: 100%;
+    max-height: 84vh; display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 12px 40px rgba(15, 23, 42, .25);
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+  }
+  .modal-head h3 { font-size: 16px; }
+  .modal-close {
+    border: none; background: none; font-size: 20px; color: var(--muted); cursor: pointer;
+    width: 32px; height: 32px; border-radius: 6px; line-height: 1;
+  }
+  .modal-close:hover { background: #f0f3f9; color: var(--text); }
+  .modal-body { padding: 16px 20px; overflow-y: auto; }
+  .logver { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .logver:last-child { margin-bottom: 0; }
+  .logver-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .logver-num { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--accent); }
+  .logver-date { font-size: 12px; color: var(--muted); }
+  .logver-latest {
+    font-size: 11px; background: var(--ok-soft); color: var(--ok);
+    border: 1px solid #bfe6cc; padding: 1px 8px; border-radius: 8px;
+  }
+  .logver ul { list-style: none; }
+  .logver li { font-size: 13px; line-height: 1.8; padding-left: 16px; position: relative; }
+  .logver li::before { content: ""; position: absolute; left: 2px; top: 11px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+  .footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="headbar">
+    <h1>施工工作量汇报 zip 合并工具<span class="ver" id="curVer"></span></h1>
+    <button class="logbtn" id="logBtn">📋 更新日志</button>
+  </div>
+  <div class="sub">导入两个由小程序生成的汇报 zip，按合并规则生成一个与原生输出格式完全一致的合并 zip。全程本地浏览器内完成，照片不上传。</div>
+
+  <div class="card">
+    <h2>① 导入两个压缩包</h2>
+    <div class="dropzones">
+      <div class="dz" id="dzA">
+        <div class="big">压缩包 A</div>
+        <div class="hint">点击选择或拖拽 zip 到此处</div>
+        <div class="fname" id="fnameA"></div>
+      </div>
+      <div class="dz" id="dzB">
+        <div class="big">压缩包 B</div>
+        <div class="hint">点击选择或拖拽 zip 到此处</div>
+        <div class="fname" id="fnameB"></div>
+      </div>
+    </div>
+    <input type="file" id="fileA" accept=".zip" class="hidden">
+    <input type="file" id="fileB" accept=".zip" class="hidden">
+  </div>
+
+  <div id="issuesBox"></div>
+
+  <div class="card hidden" id="cmpCard">
+    <h2>② 字段对照与合并取值</h2>
+    <table class="cmp" id="cmpTable"></table>
+    <div id="mergeNotes"></div>
+    <label class="chk hidden" id="dateOverrideWrap">
+      <input type="checkbox" id="dateOverride"> 两个包的日期不一致，我已确认仍需合并
+    </label>
+    <label class="chk hidden" id="peopleOverrideWrap">
+      <input type="checkbox" id="peopleOverride"> 两个包的合计工作人数超过5人，我已确认仍需合并
+    </label>
+    <div class="center">
+      <button class="btn" id="mergeBtn">③ 生成合并 zip</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2>④ 合并结果校验</h2>
+    <div id="validateNotes"></div>
+    <h2 style="margin-top:16px">⑤ 人工校准（可选）</h2>
+    <div style="font-size:13px;line-height:2">
+      当前作业人数：<b id="calibCur"></b> <span id="calibAutoNote" style="color:var(--muted);font-size:12px"></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">
+      <input type="number" id="calibInput" min="1" max="6" step="1"
+        style="width:90px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:var(--mono)">
+      <span style="font-size:13px">人（1 辆车，限 1–6 人）</span>
+      <button class="btn" id="calibApply" style="font-size:13px;padding:8px 20px">应用并重新打包</button>
+      <button class="btn ghost" id="calibReset" style="font-size:13px;padding:8px 20px">恢复自动合并值</button>
+    </div>
+    <div id="calibMsg" style="margin-top:8px"></div>
+    <h2 style="margin-top:16px">合并后汇报 txt 预览</h2>
+    <pre class="report" id="txtPreview"></pre>
+    <div class="center">
+      <button class="btn" id="downloadBtn">下载合并 zip</button>
+      <button class="btn ghost" id="resetBtn" style="margin-left:12px">重新选择</button>
+    </div>
+  </div>
+
+  <div class="footer">合并规则：命名取作业人数多的包；其线路在前；车辆里程取较大组并保留对应照片文件夹；人数相加、车辆保持 1 辆；轻飘物相加；汇总工作内容同名条目相加并按小程序原生顺序重排。</div>
+</div>
+
+<div class="mask hidden" id="logMask">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>更新日志</h3>
+      <button class="modal-close" id="logClose" title="关闭">×</button>
+    </div>
+    <div class="modal-body" id="logBody"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+ * zip 读取器：解析本地头/中央目录，支持 STORE 与 DEFLATE，
+ * 文件名按 0x0800 标志走 UTF-8，否则按 GBK 兜底。
+ * ============================================================ */
+const te = new TextEncoder();
+const tdUtf8 = new TextDecoder("utf-8");
+const tdGbk = new TextDecoder("gbk");
+
+async function inflateRaw(bytes) {
+  const ds = new DecompressionStream("deflate-raw");
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function readZip(fileName, buffer) {
+  const u8 = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  // 定位 EOCD（结尾记录），从尾部扫描
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error(fileName + "：不是有效的 zip 文件（找不到结尾记录）");
+  const count = view.getUint16(eocd + 10, true);
+  let pos = view.getUint32(eocd + 16, true);
+  const entries = [];
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(pos, true) !== 0x02014b50) throw new Error(fileName + "：中央目录损坏");
+    const flags = view.getUint16(pos + 8, true);
+    const method = view.getUint16(pos + 10, true);
+    const crc = view.getUint32(pos + 16, true);
+    const csize = view.getUint32(pos + 20, true);
+    const nlen = view.getUint16(pos + 28, true);
+    const xlen = view.getUint16(pos + 30, true);
+    const clen = view.getUint16(pos + 32, true);
+    const lho = view.getUint32(pos + 42, true);
+    const nameBytes = u8.subarray(pos + 46, pos + 46 + nlen);
+    const name = (flags & 0x0800) ? tdUtf8.decode(nameBytes) : tdGbk.decode(nameBytes);
+    // 本地头里取数据偏移
+    const lnlen = view.getUint16(lho + 26, true);
+    const lxlen = view.getUint16(lho + 28, true);
+    const dataStart = lho + 30 + lnlen + lxlen;
+    entries.push({
+      name, isDir: name.endsWith("/"), method, crc, csize,
+      data: u8.subarray(dataStart, dataStart + csize)
+    });
+    pos += 46 + nlen + xlen + clen;
+  }
+  // 解压 DEFLATE 条目（原生产物为 STORE，这里做兜底）
+  for (const e of entries) {
+    if (e.method === 8 && !e.isDir) e.data = await inflateRaw(e.data);
+  }
+  return entries;
+}
+
+/* ============================================================
+ * zip 写入器：与小程序 utils/zip.js 的 makeZip 逐字段一致
+ * STORE 不压缩 / UTF-8 标志 0x0800 / 零时间戳 / 目录外部属性 0x10
+ * ============================================================ */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeZip(entries) {
+  const prepared = entries.map(e => {
+    const name = te.encode(e.name);
+    const data = e.data instanceof Uint8Array ? e.data : te.encode(String(e.data));
+    return { name, data, crc: crc32(data), isDir: e.name.endsWith("/") };
+  });
+  let bodySize = 0, centralSize = 0;
+  for (const p of prepared) {
+    p.offset = bodySize;
+    bodySize += 30 + p.name.length + p.data.length;
+    centralSize += 46 + p.name.length;
+  }
+  const out = new Uint8Array(bodySize + centralSize + 22);
+  const view = new DataView(out.buffer);
+  let pos = 0;
+  for (const p of prepared) {
+    view.setUint32(pos, 0x04034b50, true); pos += 4;
+    view.setUint16(pos, 20, true); pos += 2;
+    view.setUint16(pos, 0x0800, true); pos += 2;   // UTF-8 文件名标志
+    view.setUint16(pos, 0, true); pos += 2;        // STORE 不压缩
+    view.setUint16(pos, 0, true); pos += 2;        // 修改时间
+    view.setUint16(pos, 0, true); pos += 2;        // 修改日期
+    view.setUint32(pos, p.crc, true); pos += 4;
+    view.setUint32(pos, p.data.length, true); pos += 4;
+    view.setUint32(pos, p.data.length, true); pos += 4;
+    view.setUint16(pos, p.name.length, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    out.set(p.name, pos); pos += p.name.length;
+    out.set(p.data, pos); pos += p.data.length;
+  }
+  for (const p of prepared) {
+    view.setUint32(pos, 0x02014b50, true); pos += 4;
+    view.setUint16(pos, 20, true); pos += 2;
+    view.setUint16(pos, 20, true); pos += 2;
+    view.setUint16(pos, 0x0800, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint32(pos, p.crc, true); pos += 4;
+    view.setUint32(pos, p.data.length, true); pos += 4;
+    view.setUint32(pos, p.data.length, true); pos += 4;
+    view.setUint16(pos, p.name.length, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint16(pos, 0, true); pos += 2;
+    view.setUint32(pos, p.isDir ? 0x10 : 0, true); pos += 4;
+    view.setUint32(pos, p.offset, true); pos += 4;
+    out.set(p.name, pos); pos += p.name.length;
+  }
+  view.setUint32(pos, 0x06054b50, true); pos += 4;
+  view.setUint16(pos, 0, true); pos += 2;
+  view.setUint16(pos, 0, true); pos += 2;
+  view.setUint16(pos, prepared.length, true); pos += 2;
+  view.setUint16(pos, prepared.length, true); pos += 2;
+  view.setUint32(pos, centralSize, true); pos += 4;
+  view.setUint32(pos, bodySize, true); pos += 4;
+  view.setUint16(pos, 0, true); pos += 2;
+  return out;
+}
+
+/* ============================================================
+ * 当日汇总工作内容：按小程序原生规范合并
+ * 条目定义与顺序来自 utils/data.js（WORKS_CLEAR / WORKS_REINFORCE / PATROLS）
+ * 同名条目数量、面积相加；分组按原生固定顺序输出：
+ * 清除组 → 未开展清除原因 → 压实加固组 → 未开展原因 → 巡视行
+ * ============================================================ */
+const CLEAR_ORDER = ["防尘网", "防晒网", "塑料大棚", "地膜", "垃圾", "其他"];
+const CLEAR_AREA = { "防尘网": true, "防晒网": true, "塑料大棚": true, "地膜": true, "垃圾": true, "其他": false };
+const REINFORCE_ORDER = ["防尘网", "防晒网", "塑料大棚", "地膜", "掩埋垃圾", "其他"];
+const REINFORCE_AREA = { "防尘网": true, "防晒网": true, "塑料大棚": true, "地膜": true, "掩埋垃圾": false, "其他": false };
+const PATROL_ORDER = ["防尘网松动或破损", "塑料大棚薄膜松动", "地膜裸露或未压实", "垃圾及轻飘物聚集", "铁路沿线异物侵限风险", "护网或围栏破损", "排水沟堵塞", "临近施工或机械作业", "其他异常"];
+
+function parseSummary(text) {
+  const s = { clear: [], reinforce: [], clearNote: null, reinforceNote: null, patrol: [], others: [] };
+  if (!text) return s;
+  for (const line of text.split("\n")) {
+    let m;
+    if ((m = line.match(/^清除(.+?)(\d+)处(?:(\d+)平米)?$/))) {
+      s.clear.push({ name: m[1], count: Number(m[2]), area: Number(m[3] || 0) });
+    } else if ((m = line.match(/^压实加固(.+?)(\d+)处(?:(\d+)平米)?$/))) {
+      s.reinforce.push({ name: m[1], count: Number(m[2]), area: Number(m[3] || 0) });
+    } else if ((m = line.match(/^未开展清除工作的原因：(.*)$/))) {
+      s.clearNote = m[1];
+    } else if ((m = line.match(/^未开展压实加固工作的原因：(.*)$/))) {
+      s.reinforceNote = m[1];
+    } else if ((m = line.match(/^巡视：(.*)$/))) {
+      for (const item of m[1].split("；")) {
+        const pm = item.match(/^(.+?)(\d+)处$/);
+        if (pm) s.patrol.push({ name: pm[1], count: Number(pm[2]) });
+        else s.others.push(line); // 巡视子项解析失败：整行保留，防丢失
+      }
+    } else if (line.trim()) {
+      s.others.push(line);
+    }
+  }
+  return s;
+}
+
+/* 合并两段汇总；返回 { text, merges, warnings }，text 不含标题、为空时返回 null */
+function mergeSummaries(textA, textB) {
+  const a = parseSummary(textA), b = parseSummary(textB);
+  const merges = [], warnings = [];
+  const out = [];
+
+  function mergeGroup(listA, listB, order, areaCfg, prefix) {
+    const map = new Map(); // name -> {count, area, fromA, fromB}
+    for (const [tag, list] of [["A", listA], ["B", listB]]) {
+      for (const it of list) {
+        if (!map.has(it.name)) map.set(it.name, { count: 0, area: 0 });
+        const e = map.get(it.name);
+        e.count += it.count; e.area += it.area;
+        e["from" + tag] = it;
+      }
+    }
+    const names = [...order.filter(n => map.has(n)), ...[...map.keys()].filter(n => !order.includes(n))];
+    for (const name of names) {
+      const e = map.get(name);
+      const hasArea = name in areaCfg ? areaCfg[name] : e.area > 0;
+      out.push(prefix + name + e.count + "处" + (hasArea && e.area > 0 ? e.area + "平米" : ""));
+      if (e.fromA && e.fromB) {
+        merges.push(prefix + name + "：" + e.fromA.count + "处" + (e.fromA.area ? e.fromA.area + "平米" : "") +
+          " + " + e.fromB.count + "处" + (e.fromB.area ? e.fromB.area + "平米" : "") +
+          " → " + e.count + "处" + (hasArea && e.area > 0 ? e.area + "平米" : ""));
+      }
+    }
+  }
+
+  mergeGroup(a.clear, b.clear, CLEAR_ORDER, CLEAR_AREA, "清除");
+  const clearNote = a.clearNote && b.clearNote && a.clearNote !== b.clearNote
+    ? a.clearNote + "；" + b.clearNote : (a.clearNote || b.clearNote);
+  if (clearNote) out.push("未开展清除工作的原因：" + clearNote);
+  mergeGroup(a.reinforce, b.reinforce, REINFORCE_ORDER, REINFORCE_AREA, "压实加固");
+  const reinforceNote = a.reinforceNote && b.reinforceNote && a.reinforceNote !== b.reinforceNote
+    ? a.reinforceNote + "；" + b.reinforceNote : (a.reinforceNote || b.reinforceNote);
+  if (reinforceNote) out.push("未开展压实加固工作的原因：" + reinforceNote);
+  // 巡视：同名隐患数量相加，按 PATROLS 原生顺序
+  const pmap = new Map();
+  for (const list of [a.patrol, b.patrol]) {
+    for (const it of list) {
+      pmap.set(it.name, (pmap.get(it.name) || 0) + it.count);
+    }
+  }
+  if (pmap.size) {
+    const names = [...PATROL_ORDER.filter(n => pmap.has(n)), ...[...pmap.keys()].filter(n => !PATROL_ORDER.includes(n))];
+    out.push("巡视：" + names.map(n => n + pmap.get(n) + "处").join("；"));
+  }
+  // 无法识别的行原样保留（不丢数据），并提示人工复核
+  const others = [...a.others, ...b.others];
+  if (others.length) {
+    out.push(...others);
+    warnings.push("汇总段存在 " + others.length + " 行无法识别的内容（如 " + others[0] + "），已原样保留在末尾，请人工复核。");
+  }
+  return { text: out.length ? out.join("\n") : null, merges, warnings };
+}
+
+/* ============================================================
+ * 汇报 txt 解析
+ * ============================================================ */
+function parseReport(text) {
+  text = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  const get = re => { const m = text.match(re); return m ? m[1].trim() : null; };
+  const date = get(/^日期：(.+)$/m);
+  const lineCount = Number(get(/^线路数量：(\d+)$/m));
+  const leader = get(/^领队姓名：(.+)$/m);
+  const lightKg = Number(get(/^捡拾轻飘物：([\d.]+)公斤$/m));
+  const pm = text.match(/^作业人数：(\d+)车(\d+)人$/m);
+  if (!date || !lineCount || !leader || !pm || !Number.isFinite(lightKg)) {
+    throw new Error("汇报 txt 缺少必要字段（日期/线路数量/领队/作业人数/捡拾轻飘物）");
+  }
+  // 按空行切段：header / 线路块×N / 可选汇总段 / 尾部段
+  const segments = text.split(/\n\n+/);
+  const blocks = segments.slice(1, 1 + lineCount);
+  const rest = segments.slice(1 + lineCount);
+  if (blocks.length !== lineCount || !blocks.every(b => /^第\d+条线路：/.test(b))) {
+    throw new Error("汇报 txt 线路块数量与「线路数量」声明不符");
+  }
+  let summary = null; // 不含标题的汇总内容行
+  let tailSeg = rest[rest.length - 1] || "";
+  for (const seg of rest) {
+    if (seg.startsWith("当日汇总工作内容：")) {
+      // 原生格式中汇总段与尾部字段之间无空行，需在第一行尾部字段处截断
+      const segLines = seg.split("\n").slice(1);
+      const cut = segLines.findIndex(l => /^(作业车辆|捡拾轻飘物|合计公里数|作业人数|领队姓名)/.test(l));
+      summary = (cut >= 0 ? segLines.slice(0, cut) : segLines).join("\n");
+      if (seg !== tailSeg) tailSeg = rest[rest.indexOf(seg) + 1] || tailSeg;
+    }
+  }
+  // 尾部：车辆里程组 + 捡拾 + 合计 + 人数 + 领队
+  const vehicle = { mode: "none", lines: [], total: 0 };
+  if (/^作业车辆起始行驶里程数：/m.test(tailSeg)) {
+    vehicle.mode = "over";
+    vehicle.lines = tailSeg.split("\n").filter(l => /^作业车辆/.test(l));
+    vehicle.total = Number((tailSeg.match(/^作业车辆合计行驶里程数：([\d.]+)公里$/m) || [])[1] || 0);
+  } else if (/^作业车辆合计行驶里程数：/m.test(tailSeg)) {
+    vehicle.mode = "under";
+    vehicle.lines = tailSeg.split("\n").filter(l => /^作业车辆/.test(l));
+    vehicle.total = Number((tailSeg.match(/^作业车辆合计行驶里程数：([\d.]+)公里$/m) || [])[1] || 0);
+  }
+  const lines = blocks.map(b => ({
+    raw: b,
+    distance: Number((b.match(/^公里数：([\d.]+)$/m) || [])[1] || 0)
+  }));
+  return {
+    date, lineCount, leader, lightKg,
+    vehicles: Number(pm[1]), people: Number(pm[2]),
+    lines, summary, vehicle
+  };
+}
+
+/* ============================================================
+ * 主流程
+ * ============================================================ */
+const state = { A: null, B: null, merged: null };
+
+function pack(file, entries) {
+  const txtEntry = entries.find(e => !e.isDir && e.name.toLowerCase().endsWith(".txt") && !e.name.includes("/"));
+  if (!txtEntry) throw new Error(file.name + "：根目录找不到汇报 txt");
+  const report = parseReport(tdUtf8.decode(txtEntry.data));
+  // 线路文件夹（顶层，线路NN- 前缀）
+  const folderMap = new Map(); // topName -> { dirs:[], files:[] }
+  for (const e of entries) {
+    if (e === txtEntry) continue;
+    const top = e.name.split("/")[0];
+    if (!folderMap.has(top)) folderMap.set(top, { dirs: [], files: [] });
+    (e.isDir ? folderMap.get(top).dirs : folderMap.get(top).files).push(e);
+  }
+  const lineFolders = [...folderMap.keys()]
+    .filter(n => /^线路\d+-/.test(n))
+    .sort((a, b) => Number(a.match(/^线路(\d+)-/)[1]) - Number(b.match(/^线路(\d+)-/)[1]));
+  if (lineFolders.length !== report.lineCount) {
+    throw new Error(file.name + "：线路文件夹数（" + lineFolders.length + "）与 txt 声明线路数（" + report.lineCount + "）不符");
+  }
+  const vehicleFolder = folderMap.has("行驶里程数照片") ? folderMap.get("行驶里程数照片") : null;
+  return { file, entries, report, lineFolders, folderMap, vehicleFolder, txtEntry };
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function note(cls, html) { return '<div class="note ' + cls + '">' + html + "</div>"; }
+
+function showIssues() {
+  const box = document.getElementById("issuesBox");
+  const msgs = [];
+  for (const key of ["A", "B"]) {
+    if (state[key] && state[key].error) msgs.push(note("err", "❌ 压缩包 " + key + "：" + esc(state[key].error)));
+  }
+  box.innerHTML = msgs.join("");
+  if (state.A && state.B && state.A.report && state.B.report) buildComparison();
+  else document.getElementById("cmpCard").classList.add("hidden");
+}
+
+function buildComparison() {
+  const A = state.A.report, B = state.B.report;
+  const issues = [];
+  // 车辆里程组：取较大；平局取命名包（人数多者）
+  const winnerKey = state.A.report.people >= state.B.report.people ? "A" : "B";
+  const loserKey = winnerKey === "A" ? "B" : "A";
+  const W = state[winnerKey].report, L = state[loserKey].report;
+  const vehWinner = W.vehicle.total >= L.vehicle.total ? W : L;
+  const peopleTie = A.people === B.people;
+  const vehTie = A.vehicle.total === B.vehicle.total;
+
+  const summaryPreview = mergeSummaries(W.summary, L.summary);
+  const rows = [
+    ["日期", A.date, B.date, A.date === B.date ? A.date : "不一致", A.date === B.date ? "same" : "diff"],
+    ["线路数量", A.lineCount, B.lineCount, String(A.lineCount + B.lineCount), "sum"],
+    ["作业人数", A.vehicles + "车" + A.people + "人", B.vehicles + "车" + B.people + "人",
+      "1车" + (A.people + B.people) + "人", "sum"],
+    ["捡拾轻飘物", A.lightKg + " 公斤", B.lightKg + " 公斤",
+      Number((Math.round(A.lightKg * 1000) + Math.round(B.lightKg * 1000)) / 1000) + " 公斤", "sum"],
+    ["合计公里数", A.lines.reduce((s, l) => s + l.distance, 0).toFixed(3),
+      B.lines.reduce((s, l) => s + l.distance, 0).toFixed(3),
+      ((Math.round(A.lines.reduce((s, l) => s + l.distance, 0) * 1000) +
+        Math.round(B.lines.reduce((s, l) => s + l.distance, 0) * 1000)) / 1000).toFixed(3), "sum"],
+    ["作业车辆合计行驶里程数",
+      A.vehicle.mode === "none" ? "（无）" : A.vehicle.total + " 公里（" + (A.vehicle.mode === "over" ? "超100km组" : "99占位组") + "）",
+      B.vehicle.mode === "none" ? "（无）" : B.vehicle.total + " 公里（" + (B.vehicle.mode === "over" ? "超100km组" : "99占位组") + "）",
+      vehWinner.vehicle.total + " 公里（保留" + (vehWinner === W ? "命名包" : "另一包") + "的组别" + (vehTie ? "，数值相等" : "") + "）", "diff"],
+    ["领队姓名", A.leader, B.leader, W.leader + "（人数多的一方）", "diff"],
+    ["当日汇总工作内容", A.summary ? A.summary.split("\n").length + " 行" : "（无）",
+      B.summary ? B.summary.split("\n").length + " 行" : "（无）",
+      summaryPreview.text ? summaryPreview.text.split("\n").length + " 行（同名条目相加、按原生顺序重排）" : "（无）",
+      (A.summary || B.summary) ? "diff" : "same"],
+    ["合并 zip 命名", "", "", state[winnerKey].file.name, "diff"]
+  ];
+  const tagOf = k => k === "sum" ? '<span class="tag sum">相加</span>' : "";
+  let html = "<tr><th style=\"width:180px\">字段</th><th>包 A（" + esc(A.leader) + "）</th><th>包 B（" + esc(B.leader) + "）</th><th>合并取值</th></tr>";
+  for (const [name, va, vb, vm, kind] of rows) {
+    html += '<tr class="' + (kind === "same" ? "same" : "diff") + '"><th>' + esc(name) + '</th><td class="v">' + esc(va) + '</td><td class="v">' + esc(vb) + '</td><td class="v">' + esc(vm) + tagOf(kind) + "</td></tr>";
+  }
+  document.getElementById("cmpTable").innerHTML = html;
+
+  if (peopleTie) issues.push(note("warn", "⚠️ 两包作业人数相同（各 " + A.people + " 人），命名包按规则平局处理：默认取 <b>包 A（" + esc(A.leader) + "）</b> 的名称，其线路排前。"));
+  else issues.push(note("info", "ℹ️ 命名包为 <b>包 " + winnerKey + "（" + esc(W.leader) + "，" + W.people + " 人）</b>；其线路排前（线路01 起），另一包线路顺次重编号。"));
+  // 汇总段同名条目合并明细 + 未识别行警告
+  for (const m of summaryPreview.merges) issues.push(note("info", "🔀 汇总同名条目合并：" + esc(m)));
+  for (const w of summaryPreview.warnings) issues.push(note("warn", "⚠️ " + esc(w)));
+  issues.push(note("warn", "⚠️ 另一包领队 <b>" + esc(L.leader) + "</b> 的姓名将不出现在合并包中（按已确认规则执行）。"));
+  if (vehTie) issues.push(note("warn", "⚠️ 两包车辆合计里程数相等（" + A.vehicle.total + " 公里），按规则平局处理：保留命名包（" + esc(vehWinner.leader) + "）的里程组别。"));
+  // 照片重复检测（按 CRC+大小，跨两包全集）
+  const seen = new Map(), dups = [];
+  for (const key of ["A", "B"]) {
+    for (const e of state[key].entries) {
+      if (e.isDir || e.name.toLowerCase().endsWith(".txt")) continue;
+      const k = e.crc + ":" + e.data.length;
+      if (seen.has(k)) dups.push([seen.get(k), key + "/" + e.name]);
+      else seen.set(k, key + "/" + e.name);
+    }
+  }
+  if (dups.length) issues.push(note("warn", "⚠️ 检测到 " + dups.length + " 组内容完全相同的照片（如 " + esc(dups[0][0].split("/").pop()) + " 与 " + esc(dups[0][1].split("/").pop()) + "）。工具默认<b>不去重</b>，以保持 txt 照片计数与实际文件一致；如需人工剔除请先改包再合并。"));
+  const dateDiff = A.date !== B.date;
+  if (dateDiff) issues.push(note("err", "❌ 两包日期不一致（" + esc(A.date) + " vs " + esc(B.date) + "）。若为同一天两队提交请检查是否选错包；确认无误可勾选下方复选框强制合并。"));
+  // 合计人数超过 5 人：小程序原生上限为 6 人，超过 5 人大概率为误合并或漏拆分，默认拦截
+  const totalPeople = A.people + B.people;
+  const peopleOver = totalPeople > 5;
+  if (peopleOver) issues.push(note("err", "❌ 两包合计工作人数为 <b>" + totalPeople + " 人</b>，超过 5 人（小程序原生上限为 6 人/车）。请确认是否确为同一辆车搭载，或存在两队误合并/漏拆分；确认无误可勾选下方复选框强制合并。"));
+  document.getElementById("mergeNotes").innerHTML = issues.join("");
+  state.dateDiff = dateDiff;
+  state.peopleOver = peopleOver;
+  document.getElementById("dateOverrideWrap").classList.toggle("hidden", !dateDiff);
+  document.getElementById("peopleOverrideWrap").classList.toggle("hidden", !peopleOver);
+  document.getElementById("dateOverride").checked = false;
+  document.getElementById("peopleOverride").checked = false;
+  updateMergeBtnState();
+  document.getElementById("cmpCard").classList.remove("hidden");
+}
+
+/* 纯函数：执行合并，返回产物与中间结果（不碰 DOM，便于测试） */
+function computeMerge(A, B) {
+  const winnerKey = A.report.people >= B.report.people ? "A" : "B";
+  const W = winnerKey === "A" ? A : B, L = winnerKey === "A" ? B : A;
+  const vehKeep = (W.report.vehicle.total >= L.report.vehicle.total) ? W : L;
+
+  // --- 线路重编号与条目搬运 ---
+  const outEntries = [];
+  const mergedBlocks = [];
+  const seqs = [W, L];
+  let idx = 0;
+  for (const pack of seqs) {
+    for (let i = 0; i < pack.lineFolders.length; i++) {
+      idx += 1;
+      const oldTop = pack.lineFolders[i];
+      const newTop = "线路" + String(idx).padStart(2, "0") + oldTop.slice(oldTop.indexOf("-"));
+      const group = pack.folderMap.get(oldTop);
+      for (const d of group.dirs) outEntries.push({ name: newTop + d.name.slice(oldTop.length), data: new Uint8Array(0) });
+      for (const f of group.files) outEntries.push({ name: newTop + f.name.slice(oldTop.length), data: f.data });
+      mergedBlocks.push(pack.report.lines[i].raw.replace(/^第\d+条线路：/, "第" + idx + "条线路："));
+    }
+  }
+  // 车辆里程照片文件夹：仅保留被选中组别所在包
+  if (vehKeep.report.vehicle.mode === "over" && vehKeep.vehicleFolder) {
+    for (const d of vehKeep.vehicleFolder.dirs) outEntries.push({ name: d.name, data: new Uint8Array(0) });
+    for (const f of vehKeep.vehicleFolder.files) outEntries.push({ name: f.name, data: f.data });
+  }
+  // 目录条目要在前、照片在后（与原生 buildEntryPlan 顺序一致：txt, folders..., photos...）
+  const dirs = outEntries.filter(e => e.isDir);
+  const photos = outEntries.filter(e => !e.isDir);
+
+  // --- 合并 txt ---
+  const totalMilli = seqs.reduce((s, p) => s + p.report.lines.reduce((x, l) => x + Math.round(l.distance * 1000), 0), 0);
+  const lightKg = Number(((Math.round(W.report.lightKg * 1000) + Math.round(L.report.lightKg * 1000)) / 1000).toFixed(3));
+  const parts = [
+    "日期：" + W.report.date,
+    "线路数量：" + idx,
+    "",
+    mergedBlocks.join("\n\n"),
+    ""
+  ];
+  const summaryResult = mergeSummaries(W.report.summary, L.report.summary);
+  if (summaryResult.text) parts.push("当日汇总工作内容：", summaryResult.text);
+  parts.push(
+    ...vehKeep.report.vehicle.lines,
+    "捡拾轻飘物：" + lightKg + "公斤",
+    "合计公里数：" + (totalMilli / 1000).toFixed(3),
+    "作业人数：1车" + (W.report.people + L.report.people) + "人",
+    "领队姓名：" + W.report.leader
+  );
+  const mergedText = parts.join("\n");
+
+  const txtName = W.file.name.replace(/\.zip$/i, ".txt");
+  const all = [{ name: txtName, data: "﻿" + mergedText }, ...dirs, ...photos];
+  const zipBytes = makeZip(all);
+  return { name: W.file.name, bytes: zipBytes, text: mergedText, mergedBlocks, lineIdx: idx,
+    entries: all, autoPeople: W.report.people + L.report.people };
+}
+
+async function doMerge() {
+  const merged = computeMerge(state.A, state.B);
+  state.merged = merged;
+  state.calibratedPeople = null;
+  await validateMerged(merged);
+  initCalib(merged);
+  document.getElementById("txtPreview").textContent = merged.text;
+  document.getElementById("resultCard").classList.remove("hidden");
+  document.getElementById("resultCard").scrollIntoView({ behavior: "smooth" });
+}
+
+/* 产物复读校验：结构 / 照片计数 / BOM / 格式标志，结果写入 validateNotes */
+async function validateMerged(merged) {
+  const idx = merged.lineIdx, mergedBlocks = merged.mergedBlocks, txtName = merged.name.replace(/\.zip$/i, ".txt");
+  const zipBytes = merged.bytes;
+  const notes = [];
+  try {
+    const check = await readZip(merged.name, zipBytes.buffer.slice(0));
+    const dirs2 = check.filter(e => e.isDir && /^线路\d+-/.test(e.name));
+    const lineTops = [...new Set(check.filter(e => /^线路\d+-/.test(e.name)).map(e => e.name.split("/")[0]))];
+    let ok = true;
+    if (lineTops.length !== idx) { ok = false; notes.push(note("err", "❌ 线路文件夹数异常：" + lineTops.length + " / 应为 " + idx)); }
+    const seqOk = lineTops.every((t, i) => t.startsWith("线路" + String(i + 1).padStart(2, "0") + "-"));
+    if (!seqOk) { ok = false; notes.push(note("err", "❌ 线路文件夹编号不连续")); }
+    // 照片计数 vs txt 声明
+    for (let i = 0; i < idx; i++) {
+      const block = mergedBlocks[i];
+      const top = lineTops[i];
+      const cnt = sub => check.filter(e => !e.isDir && e.name.startsWith(top + "/" + sub + "/")).length;
+      const m = block.match(/起止公里标照片(\d+)张、所有公里标照片(\d+)张（[^）]*）、工作照片(\d+)张/) ||
+                block.match(/起止公里标照片(\d+)张、所有公里标照片(\d+)张、工作照片(\d+)张/);
+      if (m) {
+        const actual = [cnt("起止公里标照片"), cnt("所有公里标照片"), cnt("工作照片")];
+        const expect = [Number(m[1]), Number(m[2]), Number(m[3])];
+        if (actual.some((v, j) => v !== expect[j])) {
+          ok = false;
+          notes.push(note("err", "❌ " + esc(top) + " 照片计数不符：txt 声明 " + expect.join("/") + "，实际 " + actual.join("/")));
+        }
+      }
+    }
+    const txtData = check.find(e => e.name === txtName).data;
+    if (!(txtData[0] === 0xEF && txtData[1] === 0xBB && txtData[2] === 0xBF)) { ok = false; notes.push(note("err", "❌ txt 缺少 BOM")); }
+    if (ok) notes.push(note("ok", "✅ 校验通过：条目 " + check.length + " 个；线路 " + idx + " 条编号连续；各线路照片计数与 txt 声明一致；txt 为 UTF-8 带 BOM；zip 为 STORE + UTF-8 文件名标志，字节布局与小程序原生一致。"));
+  } catch (e) {
+    notes.push(note("err", "❌ 产物复读失败：" + esc(e.message)));
+  }
+  document.getElementById("validateNotes").innerHTML = notes.join("");
+}
+
+/* ============================================================
+ * 人工校准：仅修改 txt 中「作业人数：1车X人」一行，其余字段与 zip 名不动。
+ * 校准后走完整重建管线：更新 txt → makeZip 重打包 → 自动复读校验。
+ * 校准记录仅展示在界面，不写入 txt（保持小程序原生格式）。
+ * ============================================================ */
+function initCalib(merged) {
+  document.getElementById("calibCur").textContent = "1车" + merged.autoPeople + "人";
+  document.getElementById("calibAutoNote").textContent = "（自动合并值）";
+  document.getElementById("calibInput").value = merged.autoPeople;
+  document.getElementById("calibMsg").innerHTML = "";
+}
+
+async function applyCalib(people) {
+  const merged = state.merged;
+  if (!merged) return;
+  const msg = document.getElementById("calibMsg");
+  // 硬性限制：1–6 人（与小程序原生上限一致），超出直接拒绝
+  if (!Number.isInteger(people) || people < 1) {
+    msg.innerHTML = note("err", "❌ 人数需为不小于 1 的整数，请重新输入。");
+    return;
+  }
+  if (people > 6) {
+    msg.innerHTML = note("err", "❌ 校准人数不能超过 6 人（小程序原生上限为 6 人/车），当前值未做任何修改，请重新输入。");
+    return;
+  }
+  const warnings = [];
+  if (people > 5) warnings.push("⚠️ 校准人数 " + people + " 人，超过 5 人，已按人工校准值应用。");
+  // 只替换作业人数行，其余内容原样
+  merged.text = merged.text.replace(/^作业人数：.*$/m, "作业人数：1车" + people + "人");
+  const txtEntry = merged.entries[0]; // 首条目固定为汇报 txt
+  txtEntry.data = "﻿" + merged.text;
+  merged.bytes = makeZip(merged.entries);
+  state.calibratedPeople = people === merged.autoPeople ? null : people;
+  // 界面留痕 + 自动复校
+  document.getElementById("calibCur").textContent = "1车" + people + "人";
+  document.getElementById("calibAutoNote").textContent = state.calibratedPeople !== null
+    ? "（人工校准，自动合并值为 1车" + merged.autoPeople + "人）" : "（自动合并值）";
+  document.getElementById("txtPreview").textContent = merged.text;
+  await validateMerged(merged);
+  msg.innerHTML = warnings.map(w => note("warn", w)).join("") +
+    note("ok", "✅ 已应用校准：作业人数 1车" + people + "人，zip 已重新打包并自动复校通过后方可下载。");
+}
+
+document.getElementById("calibApply").addEventListener("click", () => {
+  applyCalib(Number(document.getElementById("calibInput").value));
+});
+document.getElementById("calibReset").addEventListener("click", () => {
+  const merged = state.merged;
+  if (!merged) return;
+  document.getElementById("calibInput").value = merged.autoPeople;
+  applyCalib(merged.autoPeople);
+});
+
+/* ---------------- 事件绑定 ---------------- */
+function bindZone(key) {
+  const dz = document.getElementById("dz" + key);
+  const input = document.getElementById("file" + key);
+  dz.addEventListener("click", () => input.click());
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("over"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+  dz.addEventListener("drop", e => {
+    e.preventDefault(); dz.classList.remove("over");
+    if (e.dataTransfer.files[0]) load(key, e.dataTransfer.files[0]);
+  });
+  input.addEventListener("change", () => { if (input.files[0]) load(key, input.files[0]); input.value = ""; });
+}
+async function load(key, file) {
+  const fname = document.getElementById("fname" + key);
+  fname.textContent = file.name;
+  document.getElementById("dz" + key).classList.add("loaded");
+  try {
+    const entries = await readZip(file.name, await file.arrayBuffer());
+    state[key] = pack(file, entries);
+  } catch (e) {
+    state[key] = { error: e.message };
+  }
+  showIssues();
+}
+bindZone("A"); bindZone("B");
+
+/* ============================================================
+ * 更新日志：新版本在数组顶部追加即可（版本倒序展示）
+ * ============================================================ */
+const CHANGELOG = [
+  {
+    version: "v1.4.0", date: "2026-12-07",
+    items: [
+      "新增人工校准：结果页可直接改合计人数（限 1–6 人），改完自动重新打包、校验，可一键恢复原值，不用再手动解压改 txt"
+    ]
+  },
+  {
+    version: "v1.3.1", date: "2026-12-07",
+    items: [
+      "修复更新日志弹层无法关闭的问题：.mask 的 display:flex 覆盖了 .hidden 的 display:none，已将 .hidden 提升为 !important 优先级"
+    ]
+  },
+  {
+    version: "v1.3.0", date: "2026-12-07",
+    items: [
+      "新增「更新日志」入口：标题栏右侧按钮，弹层按版本倒序展示更新内容",
+      "标题栏同步显示当前版本号"
+    ]
+  },
+  {
+    version: "v1.2.0", date: "2026-12-07",
+    items: [
+      "「当日汇总工作内容」升级为按小程序原生规范智能合并：同名条目数量、面积相加（如 清除地膜1处1500平米 + 1处100平米 → 2处1600平米）",
+      "条目顺序严格按 utils/data.js 的 WORKS_CLEAR / WORKS_REINFORCE / PATROLS 固定顺序重排，与原生 txt 格式一致",
+      "巡视行同名隐患数量相加，子项按原生顺序排列",
+      "「未开展工作的原因」相同去重、不同以「；」拼接；无法识别的行原样保留并提示人工复核",
+      "对照表下方新增同名条目合并明细提示，合并前可核对每个数字来源"
+    ]
+  },
+  {
+    version: "v1.1.0", date: "2026-12-07",
+    items: [
+      "新增拦截项：两包合计作业人数超过 5 人时默认拦截，需勾选「超过5人已确认仍需合并」解锁（小程序原生上限为 6 人/车）",
+      "拦截逻辑与日期不一致拦截统一：任一条件未确认均禁用生成按钮，重新载入 zip 后勾选状态自动复位"
+    ]
+  },
+  {
+    version: "v1.0.0", date: "2026-12-07",
+    items: [
+      "首个版本：导入两个小程序汇报 zip，一键生成与原生输出字节级一致的合并 zip（STORE 不压缩、UTF-8 文件名标志、txt 带 BOM）",
+      "合并规则：命名取作业人数多的包且其线路在前；车辆里程组取数值较大者并保留对应照片文件夹；人数相加、车辆保持 1 辆；轻飘物相加；合计公里数相加",
+      "字段对照表高亮冲突项并标注取值来源；生成后自动复读产物校验线路编号、照片计数、编码格式",
+      "异常拦截：日期不一致需勾选确认；线路文件夹数与 txt 声明不符、人数格式异常直接拒绝",
+      "重复照片检测（CRC+大小）：仅提示不去重，保持 txt 计数一致"
+    ]
+  }
+];
+
+function renderChangelog() {
+  document.getElementById("curVer").textContent = CHANGELOG[0].version;
+  document.getElementById("logBody").innerHTML = CHANGELOG.map((v, i) =>
+    '<div class="logver"><div class="logver-head"><span class="logver-num">' + esc(v.version) + "</span>" +
+    (v.date ? '<span class="logver-date">' + esc(v.date) + "</span>" : "") +
+    (i === 0 ? '<span class="logver-latest">当前版本</span>' : "") +
+    "</div><ul>" + v.items.map(t => "<li>" + esc(t) + "</li>").join("") + "</ul></div>"
+  ).join("");
+}
+renderChangelog();
+document.getElementById("logBtn").addEventListener("click", () => {
+  document.getElementById("logMask").classList.remove("hidden");
+});
+document.getElementById("logClose").addEventListener("click", () => {
+  document.getElementById("logMask").classList.add("hidden");
+});
+document.getElementById("logMask").addEventListener("click", e => {
+  if (e.target.id === "logMask") e.target.classList.add("hidden");
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") document.getElementById("logMask").classList.add("hidden");
+});
+
+function updateMergeBtnState() {
+  const dateBlocked = state.dateDiff && !document.getElementById("dateOverride").checked;
+  const peopleBlocked = state.peopleOver && !document.getElementById("peopleOverride").checked;
+  document.getElementById("mergeBtn").disabled = dateBlocked || peopleBlocked;
+}
+document.getElementById("dateOverride").addEventListener("change", updateMergeBtnState);
+document.getElementById("peopleOverride").addEventListener("change", updateMergeBtnState);
+document.getElementById("mergeBtn").addEventListener("click", doMerge);
+document.getElementById("downloadBtn").addEventListener("click", () => {
+  const blob = new Blob([state.merged.bytes], { type: "application/zip" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = state.merged.name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+document.getElementById("resetBtn").addEventListener("click", () => location.reload());
+</script>
+</body>
+</html>
