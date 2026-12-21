@@ -1,0 +1,15 @@
+{
+  "pages": [
+    "pages/report/report"
+  ],
+  "window": {
+    "navigationBarTitleText": "铁路清障工作填报",
+    "navigationBarBackgroundColor": "#0b4f3f",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#eef4f1",
+    "backgroundTextStyle": "light",
+    "navigationStyle": "custom"
+  },
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents"
+}

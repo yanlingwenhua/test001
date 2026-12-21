@@ -1,0 +1,323 @@
+<view class="wizard">
+  <view class="custom-nav" style="height: {{statusBarHeight + navBarHeight}}px; padding-top: {{statusBarHeight}}px;">
+    <view class="nav-version" style="top: {{statusBarHeight}}px; height: {{navBarHeight}}px; max-width: {{navTitleLeft - 24}}px;" wx:if="{{showNavVersion}}">
+      <text class="nav-version-text">{{versionInfo.version}}</text>
+    </view>
+    <view class="nav-title-wrap" style="left: {{navTitleLeft}}px; right: {{navTitleRight}}px; height: {{navBarHeight}}px;" bindlongpress="onNavBarLongPress" bindtap="onNavBarTap">
+      <view class="nav-title">铁路清障工作填报</view>
+    </view>
+  </view>
+  <view class="nav-placeholder" style="height: {{statusBarHeight + navBarHeight}}px;"></view>
+
+  <view class="version-modal {{showVersionModal ? 'show' : ''}}" bindtap="closeVersionModal">
+    <view class="version-dialog" catchtap="onDialogTap">
+      <view class="version-title">版本信息</view>
+      <view class="version-row"><text class="version-label">版本号</text><text class="version-value">{{versionInfo.version}}</text></view>
+      <view class="version-row"><text class="version-label">发布时间</text><text class="version-value">{{versionInfo.releaseTime}}</text></view>
+      <view class="version-row update-row" bindtap="checkUpdateNow">
+        <text class="version-label">检查更新</text>
+        <text class="version-value update-value">{{updateStatusText}}</text>
+      </view>
+      <view wx:if="{{updateHint}}" class="update-hint">{{updateHint}}</view>
+      <button class="version-button" bindtap="closeVersionModal">知道了</button>
+    </view>
+  </view>
+
+  <!-- 删除当前公里标照片二次确认 -->
+  <view class="confirm-modal {{showDeleteConfirm ? 'show' : ''}}" bindtap="cancelDelete">
+    <view class="confirm-dialog" catchtap="onDialogTap">
+      <view class="confirm-title">删除确认</view>
+      <view class="confirm-content">删除后该照片将从本线路中移除，无法恢复。</view>
+      <view class="confirm-actions delete-actions">
+       <button class="confirm-btn cancel" bindtap="cancelDelete">取消</button>
+        <button class="confirm-btn danger" bindtap="confirmDelete">确定删除</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 公里数重复处理选择 -->
+  <view class="confirm-modal {{showDuplicateDialog ? 'show' : ''}}" bindtap="onReenterKm">
+    <view class="confirm-dialog" catchtap="onDialogTap">
+      <view class="confirm-title">公里数重复</view>
+      <view class="confirm-content">该公里数与本线路的另一张照片重复，请选择处理方式。</view>
+      <view class="confirm-actions vertical">
+        <button class="confirm-btn primary" bindtap="onReenterKm">重新填写公里数</button>
+        <button class="confirm-btn secondary" bindtap="onReviewDuplicate">对比并选择保留</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 公里数重复审查对比 -->
+  <view class="review-modal {{showDuplicateReview ? 'show' : ''}}" bindtap="cancelDuplicateReview">
+    <view class="review-dialog" catchtap="onDialogTap">
+      <view class="review-title">请选择要保留的照片</view>
+      <view class="review-subtitle">首次点击照片选中，再次点击预览大图；未被选中的照片将被删除</view>
+      <view class="review-photos">
+        <view
+          class="review-photo-wrap {{duplicateKeepIndex === 0 ? 'selected' : ''}}"
+          data-index="0"
+          bindtap="onReviewPhotoTap"
+        >
+          <image
+            class="review-photo"
+            src="{{duplicatePair[0] ? duplicatePair[0].photo.path : ''}}"
+            mode="aspectFill"
+          />
+          <view class="review-photo-label">{{duplicatePair[0] ? duplicatePair[0].label : ''}}</view>
+          <view class="review-photo-badge">保留</view>
+        </view>
+        <view
+          class="review-photo-wrap {{duplicateKeepIndex === 1 ? 'selected' : ''}}"
+          data-index="1"
+          bindtap="onReviewPhotoTap"
+        >
+          <image
+            class="review-photo"
+            src="{{duplicatePair[1] ? duplicatePair[1].photo.path : ''}}"
+            mode="aspectFill"
+          />
+          <view class="review-photo-label">{{duplicatePair[1] ? duplicatePair[1].label : ''}}</view>
+          <view class="review-photo-badge">保留</view>
+        </view>
+      </view>
+      <view class="confirm-actions review-actions">
+       <button class="confirm-btn cancel" bindtap="cancelDuplicateReview">返回</button>
+        <button class="confirm-btn primary" bindtap="confirmKeepPhoto">保留选中的照片</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="progress">
+    <view class="progress-row"><text>{{progressText}}</text><text>{{progressPercent}}%</text></view>
+    <view class="progress-track"><view class="progress-fill" style="width:{{progressPercent}}%"></view></view>
+  </view>
+
+  <view class="question-card">
+    <view class="question">{{question}}</view>
+    <view class="tip">{{tip}}</view>
+  </view>
+
+  <view class="answer-card">
+    <view wx:if="{{screen === 'date'}}">
+      <picker mode="date" value="{{date}}" bindchange="onDateChange">
+        <view class="big-picker">{{date || '点击选择日期'}}</view>
+      </picker>
+    </view>
+
+    <view wx:elif="{{screen === 'lineCount'}}" class="choice-list">
+      <button
+        wx:for="{{lineOptions}}"
+        wx:key="index"
+        class="choice-button {{lineCount === index + 1 ? 'chosen' : ''}}"
+        data-count="{{index + 1}}"
+        bindtap="selectLineCount"
+      >{{item}}</button>
+    </view>
+
+    <view wx:elif="{{screen === 'workshop'}}">
+      <picker range="{{workshopNames}}" value="{{currentLine.workshopIndex}}" bindchange="selectWorkshop">
+        <view class="big-picker">{{workshopNames[currentLine.workshopIndex]}}</view>
+      </picker>
+    </view>
+
+    <view wx:elif="{{screen === 'district'}}">
+      <picker range="{{currentLine.districtNames}}" value="{{currentLine.districtIndex}}" bindchange="selectDistrict">
+        <view class="big-picker">{{currentLine.districtNames[currentLine.districtIndex]}}</view>
+      </picker>
+    </view>
+
+    <view wx:elif="{{screen === 'route'}}">
+      <picker range="{{routeNames}}" value="{{currentLine.routeIndex}}" bindchange="selectRoute">
+        <view class="big-picker">{{routeNames[currentLine.routeIndex]}}</view>
+      </picker>
+    </view>
+
+    <view wx:elif="{{screen === 'vehicleCount'}}" class="choice-list">
+      <button
+        wx:for="{{vehicleOptions}}"
+        wx:key="index"
+        class="choice-button {{vehicleCount === index ? 'chosen' : ''}}"
+        data-count="{{index}}"
+        bindtap="selectVehicleCount"
+      >{{item}}</button>
+    </view>
+
+    <view wx:elif="{{screen === 'vehicleOver100Km'}}" class="choice-list">
+      <button
+        wx:for="{{vehicleOver100KmOptions}}"
+        wx:key="value"
+        class="choice-button {{vehicleOver100Km === item.value ? 'chosen' : ''}}"
+        data-value="{{item.value}}"
+        bindtap="selectVehicleOver100Km"
+      >{{item.name}}</button>
+    </view>
+
+    <view wx:elif="{{screen === 'photo'}}">
+      <button class="upload-button" bindtap="choosePhotos">
+        {{currentPhotos.length ? '继续添加或更换照片' : '点击选择照片'}}
+      </button>
+      <checkbox-group wx:if="{{currentPhotos.length}}" class="photo-grid" bindchange="onPhotoSelection">
+        <label class="photo-card {{item.selected ? 'selected' : ''}}" wx:for="{{currentPhotos}}" wx:key="path">
+          <image class="photo" src="{{item.path}}" mode="aspectFill" data-path="{{item.path}}" bindtap="previewPhoto" />
+          <view class="photo-label"><checkbox value="{{index}}" checked="{{item.selected}}" color="#0b6b53" />第{{index + 1}}张</view>
+        </label>
+      </checkbox-group>
+      <button wx:if="{{currentPhotos.length}}" class="delete-button" bindtap="deleteSelectedPhotos">删除选中照片</button>
+      <view wx:if="{{currentPhotos.length}}" class="count-note">已添加 {{currentPhotos.length}} 张照片</view>
+    </view>
+
+    <view wx:elif="{{screen === 'vehiclePhoto'}}">
+      <button class="upload-button" bindtap="chooseVehiclePhoto" data-start="{{stepKey === 'vehicleStartPhoto'}}">
+        {{(stepKey === 'vehicleStartPhoto' ? vehicleStartPhoto.path : vehicleEndPhoto.path) ? '更换照片' : '点击选择照片'}}
+      </button>
+      <view wx:if="{{stepKey === 'vehicleStartPhoto' ? vehicleStartPhoto.path : vehicleEndPhoto.path}}" class="vehicle-photo-wrap">
+        <image
+          class="vehicle-photo"
+          src="{{stepKey === 'vehicleStartPhoto' ? vehicleStartPhoto.path : vehicleEndPhoto.path}}"
+          mode="aspectFit"
+          data-start="{{stepKey === 'vehicleStartPhoto'}}"
+          bindtap="previewVehiclePhoto"
+        />
+        <view class="vehicle-photo-label">{{stepKey === 'vehicleStartPhoto' ? '起始行驶里程数照片' : '终止行驶里程数照片'}}</view>
+      </view>
+      <view wx:else class="count-note">尚未选择照片</view>
+    </view>
+
+    <view wx:elif="{{screen === 'vehicleKm'}}">
+      <view class="reference-title">请对照这张照片填写：</view>
+      <image
+        class="reference-photo"
+        src="{{stepKey === 'vehicleStartKm' ? vehicleStartPhoto.path : vehicleEndPhoto.path}}"
+        mode="aspectFit"
+        data-start="{{stepKey === 'vehicleStartKm'}}"
+        bindtap="previewVehiclePhoto"
+      />
+      <input
+        class="km-input"
+        type="number"
+        value="{{stepKey === 'vehicleStartKm' ? vehicleStartPhoto.km : vehicleEndPhoto.km}}"
+        placeholder="例如：75684"
+        focus="{{inputFocused}}"
+        bindinput="onVehicleKmInput"
+      />
+      <view wx:if="{{stepKey === 'vehicleEndKm' && vehicleDistanceValue !== ''}}" class="result-box">
+        <view>起始行驶里程数：{{vehicleStartPhoto.km || 0}} 公里</view>
+        <view>合计行驶里程数：{{vehicleDistanceValue}} 公里</view>
+      </view>
+    </view>
+
+    <view wx:elif="{{screen === 'km'}}">
+      <view class="reference-title">请对照这张照片填写：</view>
+      <image class="reference-photo" src="{{referencePhoto}}" mode="aspectFit" bindtap="previewReferencePhoto" />
+      <input
+        class="km-input"
+        value="{{stepKey === 'startKm' ? currentLine.startKm : currentLine.endKm}}"
+        placeholder="例如：K123+456"
+        focus="{{inputFocused}}"
+        bindinput="onKmInput"
+      />
+      <view wx:if="{{currentLine.section}}" class="result-box">
+        <view>作业区间：{{currentLine.section}}</view>
+        <view>公里数：{{currentLine.distance}} km</view>
+      </view>
+      <view wx:if="{{currentLine.warning}}" class="warning">{{currentLine.warning}}</view>
+    </view>
+
+    <view wx:elif="{{screen === 'kmValue'}}">
+      <view class="reference-title">请对照这张照片填写（第{{currentPhotoIndex + 1}}张，共{{currentKmTotal}}张）：</view>
+     <image class="reference-photo" src="{{referencePhoto}}" mode="aspectFit" bindtap="previewReferencePhoto" />
+      <view class="km-input-row">
+        <view class="km-delete-button" bindtap="onDeleteCurrentPhoto" hover-class="km-delete-button-hover">删除此照片</view>
+        <input
+          class="km-input km-input-with-delete"
+          value="{{currentKmValue}}"
+          placeholder="例如：K123+456"
+          focus="{{inputFocused}}"
+          bindinput="onKmValueInput"
+        />
+      </view>
+      <view wx:if="{{currentKmValue}}" class="result-box">
+        <view>照片将命名为：{{routeNames[currentLine.routeIndex]}}-{{currentKmValue}}.jpg</view>
+      </view>
+      <view wx:if="{{currentLine.warning}}" class="warning">{{currentLine.warning}}</view>
+    </view>
+
+    <view wx:elif="{{screen === 'clear'}}">
+      <view class="work-item" wx:for="{{clearWorks}}" wx:key="id">
+        <switch checked="{{item.checked}}" color="#0b6b53" data-kind="clearWorks" data-index="{{index}}" bindchange="onWorkToggle" />
+        <text class="work-name">清除{{item.name}}</text>
+        <view wx:if="{{item.checked}}" class="number-box"><input type="number" placeholder="0" value="{{item.count}}" data-kind="clearWorks" data-index="{{index}}" data-field="count" bindinput="onWorkInput" /><text>处</text></view>
+        <view wx:if="{{item.checked && item.hasArea}}" class="number-box area-box"><input type="digit" placeholder="0" value="{{item.area}}" data-kind="clearWorks" data-index="{{index}}" data-field="area" bindinput="onWorkInput" /><text>平米</text></view>
+      </view>
+      <view class="note-box">
+        <view class="note-title">没做清除工作的原因（选填）</view>
+        <textarea class="note-input" value="{{clearNote}}" placeholder="例如：工长安排去支援其他工区" data-field="clearNote" bindinput="onBasicInput" />
+      </view>
+    </view>
+
+    <view wx:elif="{{screen === 'reinforce'}}">
+      <view class="work-item" wx:for="{{reinforceWorks}}" wx:key="id">
+        <switch checked="{{item.checked}}" color="#0b6b53" data-kind="reinforceWorks" data-index="{{index}}" bindchange="onWorkToggle" />
+        <text class="work-name">压实加固{{item.name}}</text>
+        <view wx:if="{{item.checked}}" class="number-box"><input type="number" placeholder="0" value="{{item.count}}" data-kind="reinforceWorks" data-index="{{index}}" data-field="count" bindinput="onWorkInput" /><text>处</text></view>
+        <view wx:if="{{item.checked && item.hasArea}}" class="number-box area-box"><input type="digit" placeholder="0" value="{{item.area}}" data-kind="reinforceWorks" data-index="{{index}}" data-field="area" bindinput="onWorkInput" /><text>平米</text></view>
+      </view>
+      <view class="note-box">
+        <view class="note-title">没做压实加固工作的原因（选填）</view>
+        <textarea class="note-input" value="{{reinforceNote}}" placeholder="例如：工长安排去支援其他工区" data-field="reinforceNote" bindinput="onBasicInput" />
+      </view>
+    </view>
+
+    <view wx:elif="{{screen === 'patrolStatus'}}" class="choice-list">
+      <button class="choice-button {{patrolStatus === 'normal' ? 'chosen' : ''}}" data-status="normal" bindtap="selectPatrolStatus">巡视正常</button>
+      <button class="choice-button abnormal-choice {{patrolStatus === 'abnormal' ? 'chosen' : ''}}" data-status="abnormal" bindtap="selectPatrolStatus">巡视异常</button>
+    </view>
+
+    <view wx:elif="{{screen === 'patrolAbnormal'}}">
+      <checkbox-group class="patrol-list" bindchange="onPatrolChange">
+        <view class="abnormal-item" wx:for="{{patrolOptions}}" wx:key="value">
+          <label class="patrol-option {{item.checked ? 'chosen' : ''}}">
+            <checkbox value="{{item.value}}" checked="{{item.checked}}" color="#0b6b53" />{{item.name}}
+          </label>
+          <view wx:if="{{item.checked}}" class="abnormal-count">
+            <text>发现数量</text>
+            <view class="number-box"><input type="number" value="{{item.count}}" placeholder="0" data-value="{{item.value}}" bindinput="onPatrolCount" /><text>处</text></view>
+          </view>
+        </view>
+      </checkbox-group>
+    </view>
+
+    <view wx:elif="{{screen === 'people'}}">
+      <view class="form-field"><text>领队姓名</text><input value="{{leader}}" placeholder="例如：张三" data-field="leader" bindinput="onBasicInput" /></view>
+      <view class="form-field">
+        <text>作业人数</text>
+        <picker range="{{peopleOptions}}" value="{{peopleCount - 1}}" bindchange="selectPeopleCount">
+          <view class="big-picker">{{peopleOptions[peopleCount - 1]}}</view>
+        </picker>
+      </view>
+      <view class="form-field"><text>捡拾轻飘物</text><input type="digit" value="{{lightKg}}" placeholder="公斤" data-field="lightKg" bindinput="onBasicInput" /></view>
+    </view>
+
+    <view wx:elif="{{screen === 'preview'}}">
+      <scroll-view class="preview" scroll-y><text selectable="true">{{previewText}}</text></scroll-view>
+      <checkbox-group bindchange="onConfirmChange">
+        <label class="confirm-box">
+          <checkbox value="yes" checked="{{confirmed}}" color="#0b6b53" />
+          <text>我已核对，确认以上内容无误</text>
+        </label>
+      </checkbox-group>
+      <button class="send-button" loading="{{building}}" bindtap="sharePackage">{{isPC ? '生成并保存到电脑' : '生成并发送至微信'}}</button>
+      <button class="back-preview" bindtap="previousStep">返回上一步修改</button>
+    </view>
+  </view>
+
+  <view wx:if="{{screen !== 'preview'}}" class="navigation">
+    <button wx:if="{{stage > 0}}" class="back-button" bindtap="previousStep">上一步</button>
+    <button class="next-button {{stage === 0 ? 'full' : ''}}" bindtap="nextStep">下一步</button>
+  </view>
+
+  <view class="footer">唐山铁路清障工作填报 · 问答模式</view>
+
+  <!-- 隐藏 canvas，用于 PC 端 wx.compressImage 失败时的兜底压缩 -->
+  <canvas type="2d" id="compressCanvas" class="compress-canvas" style="width:1px;height:1px;position:fixed;left:-9999px;top:-9999px;"></canvas>
+</view>

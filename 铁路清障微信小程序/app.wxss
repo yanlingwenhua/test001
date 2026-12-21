@@ -1,0 +1,8 @@
+page {
+  background: #eef4f1;
+  color: #17231f;
+  font-size: 30rpx;
+}
+button::after {
+  border: none;
+}
